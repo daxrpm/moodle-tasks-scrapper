@@ -39,7 +39,8 @@ def component(t: Task, kind: str = "VTODO", stamp: int | None = None) -> list[st
     title = f"[{t.course_short}] {t.title}" if t.course_short else t.title
     desc = "\n\n".join(x for x in [t.course, t.status and f"Estado: {t.status}",
                                     t.url, t.description] if x)
-    lines = [f"BEGIN:{kind}", f"UID:{t.uid}", f"DTSTAMP:{_dt(stamp)}",
+    uid = t.uid if kind == "VTODO" else t.uid.replace("@", "-event@", 1)
+    lines = [f"BEGIN:{kind}", f"UID:{uid}", f"DTSTAMP:{_dt(stamp)}",
              f"SUMMARY:{_esc(title)}", f"DESCRIPTION:{_esc(desc)}",
              f"URL:{t.url}", f"CATEGORIES:{_esc(t.course_short or 'Moodle')}"]
     if kind == "VTODO":
