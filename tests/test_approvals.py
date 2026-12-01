@@ -335,3 +335,19 @@ def test_untrusted_text_is_flattened_in_the_summary(env):
 def test_unknown_request_ids_are_errors(env):
     with pytest.raises(ValueError):
         env.approvals.status("nope")
+
+
+def test_a_long_online_text_is_attached_in_full_so_nothing_hides_past_the_preview(env):
+    env.world.assign["configs"] = [cfg("onlinetext", "enabled", "1")]
+    long_text = "Respuesta. " * 80 + "AL FINAL: texto que no cabe en la vista previa"
+    prepare(env, (), online_text=long_text)
+    attached = [d for d in env.bot.docs if d[1] == "texto-en-linea.txt"]
+    assert attached and attached[0][2].decode() == long_text
+    assert "completo" in env.bot.messages[-1][1] and "AL FINAL" not in env.bot.messages[-1][1]
+
+
+@pytest.mark.parametrize("text", ["", "   \n "])
+def test_an_empty_online_text_is_refused(env, text):
+    env.world.assign["configs"] = [cfg("onlinetext", "enabled", "1")]
+    with pytest.raises(ValueError, match="vacío"):
+        prepare(env, (), online_text=text)

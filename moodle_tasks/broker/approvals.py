@@ -27,6 +27,8 @@ from .telegram import Callback, TelegramError
 log = logging.getLogger("moodle_tasks.broker.approvals")
 TTL = 900
 MAX_PENDING = 3
+PREVIEW_CHARS = 300
+TEXT_FILE = "texto-en-linea.txt"
 
 
 @dataclass
@@ -81,6 +83,8 @@ def _check(raw: dict, status: dict, now: int, names: list[str], online_text: str
     cfg = _config(raw)
     if not names and online_text is None:
         raise ValueError("Indica archivos de la bandeja o un texto en línea")
+    if online_text is not None and not online_text.strip():
+        raise ValueError("El texto en línea está vacío")
     if names and not cfg["file_on"]:
         raise ValueError("Esta tarea no acepta archivos")
     if online_text is not None and not cfg["text_on"]:
@@ -143,7 +147,11 @@ class Approvals:
 
         request_id, nonce = secrets.token_hex(6), secrets.token_hex(8)
         stage = self._staging / request_id
-        frozen = freeze(self._inbox, names, stage) if names else []
+        if names:
+            frozen = freeze(self._inbox, names, stage)
+        else:  # text only: the directory still holds the attachment sent to Dax
+            stage.mkdir(mode=0o700, parents=True)
+            frozen = []
         try:
             for item in frozen:
                 if cfg["max_bytes"] and item.size > cfg["max_bytes"]:
@@ -190,6 +198,11 @@ class Approvals:
         for i, item in enumerate(req.files, 1):
             self._bot.send_document(self._owner, item.path,
                                     f"{i}/{len(req.files)} · {item.name}\nsha256 {item.sha256}")
+        full_text = req.online_text is not None and len(req.online_text) > PREVIEW_CHARS
+        if full_text:  # nothing may hide past a preview: Dax gets the whole text
+            text_file = req.staging / TEXT_FILE
+            text_file.write_text(req.online_text, encoding="utf-8")
+            self._bot.send_document(self._owner, text_file, "Texto en línea completo")
         attempt = status.get("lastattempt") or {}
         deadline = attempt.get("extensionduedate") or raw.get("duedate") or None
         lines = ["📤 Entrega pendiente de tu aprobación", "",
@@ -202,8 +215,9 @@ class Approvals:
             lines += [f" • {clean_line(f.name, 60)} — {f.size / 1024:.0f} KB — sha256 {f.sha256[:16]}…"
                       for f in req.files]
         if req.online_text is not None:
-            lines.append(f"Texto en línea ({len(req.online_text)} caracteres): "
-                         f"{clean_line(req.online_text, 300)}")
+            preview = "" if full_text else f": {clean_line(req.online_text, PREVIEW_CHARS)}"
+            lines.append(f"Texto en línea ({len(req.online_text)} caracteres"
+                         f"{', texto completo adjunto' if full_text else ''}){preview}")
         current = _current_files(status)
         lines.append("Entrega actual que se reemplaza: " + (", ".join(clean_line(n, 60) for n in current)
                                                             if current else "ninguna"))
