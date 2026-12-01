@@ -1,16 +1,24 @@
 [project]
 name = "moodle-tasks-scrapper"
-version = "0.1.0"
-description = "Extrae tareas y eventos de Moodle a ICS, JSON o CalDAV"
-requires-python = ">=3.10"
-dependencies = []
+version = "0.2.0"
+description = "Moodle EPN: tareas, calendario y broker MCP de solo lectura"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3,<3"]
 
 [project.scripts]
 moodle-tasks = "moodle_tasks.cli:main"
+moodle-broker = "moodle_tasks.broker.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["moodle_tasks"]
+packages = ["moodle_tasks", "moodle_tasks.broker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
