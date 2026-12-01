@@ -30,3 +30,18 @@ class ReadOnlyMoodle(Moodle):
         if function not in READ_FUNCTIONS:
             raise MoodleError(f"Función no permitida: {function}")
         return super().call(function, **params)
+
+
+WRITE_FUNCTIONS = frozenset({"mod_assign_save_submission", "mod_assign_submit_for_grading"})
+
+
+class SubmissionWriter(ReadOnlyMoodle):
+    """Reads like its parent and may also run the two submission functions.
+
+    Only the approval executor holds one; no tool receives it.
+    """
+
+    def write(self, function: str, **params: Any) -> Any:
+        if function not in WRITE_FUNCTIONS:
+            raise MoodleError(f"Función no permitida: {function}")
+        return Moodle.call(self, function, **params)

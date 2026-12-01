@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,6 +73,22 @@ def _raise_if_error(chunk: bytes) -> None:
         return  # a real JSON-typed file larger than one chunk
     if isinstance(body, dict) and "errorcode" in body:
         raise MoodleError(body.get("error", "error"), body["errorcode"])
+
+
+def encode_multipart(fields: dict[str, str],
+                     files: list[tuple[str, str, bytes]]) -> tuple[bytes, str]:
+    boundary = "----moodletasks" + secrets.token_hex(12)
+    out = bytearray()
+    for name, value in fields.items():
+        out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n").encode()
+    for field, filename, data in files:
+        safe = filename.replace('"', "_").replace("\r", "_").replace("\n", "_")
+        out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; '
+                f'filename="{safe}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
+        out += data + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
 
 
 class Moodle:
@@ -200,3 +217,24 @@ class Moodle:
         except (OSError, http.client.HTTPException) as e:
             raise MoodleError(f"No se pudo descargar el archivo: {e}") from e
         return size
+
+    def upload_files(self, files: list[Path]) -> int:
+        """Puts files in one new draft area of the user and returns its item id."""
+        body, content_type = encode_multipart(
+            {"token": self.token, "itemid": "0"},
+            [(f"file_{i}", p.name, p.read_bytes()) for i, p in enumerate(files, 1)])
+        request = urllib.request.Request(
+            f"{self.base_url}/webservice/upload.php", data=body,
+            headers={"User-Agent": USER_AGENT, "Content-Type": content_type})
+        try:
+            with _open(request, timeout=300) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raise MoodleError(f"HTTP {e.code} al subir los archivos") from e
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            raise MoodleError(f"No se pudieron subir los archivos: {type(e).__name__}") from None
+        if isinstance(payload, dict):
+            raise MoodleError(payload.get("error", "error al subir"), payload.get("errorcode"))
+        if not payload or "itemid" not in payload[0]:
+            raise MoodleError("Moodle no devolvió el borrador de archivos")
+        return int(payload[0]["itemid"])
