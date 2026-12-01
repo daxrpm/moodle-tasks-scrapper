@@ -876,7 +876,7 @@ def test_prepare_shows_everything_and_writes_nothing(env):
 
 def test_approving_uploads_the_copy_saves_and_submits(env):
     request_id = prepare(env)["request_id"]
-    (env.inbox / "informe.pdf").write_bytes(b"CAMBIADO DESPUÉS")
+    (env.inbox / "informe.pdf").write_bytes(b"CAMBIADO DESPUES")
     press(env)
     assert b"%PDF-original" in env.world.uploads[0] and b"CAMBIADO" not in env.world.uploads[0]
     assert env.world.saves[0]["assignmentid"] == "10"
@@ -968,7 +968,7 @@ def test_submit_warnings_leave_a_draft_and_say_so(env):
     env.world.submit_warnings = [{"message": "falta algo"}]
     press(env)
     status = env.approvals.status(request_id)
-    assert status["status"] == "failed" and "borrador guardado, NO enviado" in status["detail"]
+    assert status["status"] == "failed" and "borrador guardado, no enviado" in status["detail"].lower()
 
 
 def test_a_draft_only_request_does_not_submit(env):
