@@ -113,3 +113,10 @@ def test_when_shows_the_date_only_when_it_is_not_today():
 def test_sample_message_uses_the_real_format():
     text = sample_message(NOW, TZ)
     assert text.startswith("⏰ Faltan 60 min") and "Cierra" in text
+
+
+def test_verification_stops_when_the_time_budget_is_spent():
+    state = seeded(rec(), rec(uid="quiz-5", title="Quiz 1"))
+    broker = ScriptedSession(moodle_activity_status={"submitted": False})
+    message = run_reminders(broker=broker, state=state, now=NOW, tz=TZ, host=HOST, budget=0)
+    assert broker.calls == [] and message.count("no pude verificar") == 2

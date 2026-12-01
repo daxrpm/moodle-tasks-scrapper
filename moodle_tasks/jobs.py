@@ -69,6 +69,13 @@ def emit(result: JobResult, secrets: list[str], out: TextIO, err: TextIO) -> int
     return 0
 
 
+class _NoBroker:
+    """Stands in when the broker cannot be reached: every check fails."""
+
+    def call(self, tool: str, **arguments: Any) -> Any:
+        raise ToolFailure(tool, "UNAVAILABLE", "broker no disponible", retryable=True)
+
+
 def sp_sync_job(cfg: JobConfig, now: int, dry_run: bool = False,
                 log: Callable[[str], None] = lambda s: None) -> JobResult:
     courses = load_courses(cfg.courses_path)
@@ -97,10 +104,16 @@ def remind_job(cfg: JobConfig, now: int, test: bool = False) -> JobResult:
     tz = ZoneInfo(load_courses(cfg.courses_path).timezone)
     if test:
         return JobResult(sample_message(now, tz))
-    with broker_session(cfg.broker_url, cfg.bearer, timeout=15) as broker:
-        message = run_reminders(broker=broker, state=State(cfg.state_path), now=now, tz=tz,
-                                host=cfg.moodle_host)
-    return JobResult(message)
+    state = State(cfg.state_path)
+    try:
+        with broker_session(cfg.broker_url, cfg.bearer, timeout=15) as broker:
+            return JobResult(run_reminders(broker=broker, state=state, now=now, tz=tz,
+                                           host=cfg.moodle_host))
+    except StateError:
+        raise
+    except Exception:  # noqa: BLE001 - the broker is down: warn anyway, unverified
+        return JobResult(run_reminders(broker=_NoBroker(), state=state, now=now, tz=tz,
+                                       host=cfg.moodle_host))
 
 
 def courses_job(cfg: JobConfig) -> JobResult:

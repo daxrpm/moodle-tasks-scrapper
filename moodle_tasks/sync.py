@@ -117,7 +117,8 @@ class Syncer:
         """Returns False when Super Productivity is unavailable: stop writing."""
         try:
             if rec["sp_task_id"] is None:
-                self.create_or_adopt(a, rec)
+                if enters_task(a, self.now):  # may have been submitted since it was recorded
+                    self.create_or_adopt(a, rec)
             else:
                 self.update(a, rec)
         except SpUnavailable as e:

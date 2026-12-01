@@ -316,6 +316,8 @@ La instalación de cada fase puede adelantarse en cuanto su código esté verifi
 - `moodle_activities` tarda unos 18 s.
 - En la línea de tiempo, `instance` es el id del módulo del curso: se empareja por id de evento.
 
+- Fase 3, con el broker real: `courses` lista los 5 cursos; `sp-sync --dry-run` propone solo crear el proyecto «Ingeniería de Software II» en `EPN` y la tarea «Prueba 1»; `remind` sin estado imprime `NO_REPLY`; un fallo del MCP de Super Productivity termina con una sola línea en stderr y código 1.
+
 ### Pendiente
 
 - Funciones que la EPN habilita en el servicio móvil, incluida la subida de archivos.

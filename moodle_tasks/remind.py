@@ -5,6 +5,7 @@ ends up in the conversation of an agent, so it is flattened to plain lines.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -75,7 +76,8 @@ def _submitted(broker: Any, uid: str) -> bool | None:
 
 
 def run_reminders(*, broker: Any, state: State, now: int, tz: ZoneInfo,
-                  host: str | None) -> str | None:
+                  host: str | None, budget: float = 40.0) -> str | None:
+    """``budget``: seconds spent verifying; the rest are announced as unverified."""
     candidates: list[Due] = []
     with state.locked() as st:
         for rec in st["activities"].values():
@@ -92,8 +94,9 @@ def run_reminders(*, broker: Any, state: State, now: int, tz: ZoneInfo,
                                   rec.get("url"), deadline, threshold))
 
     to_send: list[Due] = []
+    stop_at = time.monotonic() + budget
     for due in candidates:  # network outside the lock
-        submitted = _submitted(broker, due.uid)
+        submitted = _submitted(broker, due.uid) if time.monotonic() < stop_at else None
         if submitted is not True:
             to_send.append(Due(**{**due.__dict__, "verified": submitted is False}))
 

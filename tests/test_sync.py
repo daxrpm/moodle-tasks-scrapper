@@ -176,3 +176,12 @@ def test_a_tool_failure_on_one_task_does_not_block_the_rest():
     sp = Picky([EPN])
     report = sync([act(title="Malo"), act(uid="assign-11", instance=11)], sp, MemoryState())
     assert report.created == 1 and len(report.errors) == 1 and "assign-10" in report.errors[0]
+
+
+def test_a_task_never_created_is_not_created_after_it_gets_submitted():
+    sp, state = FakeSP([EPN]), MemoryState()
+    sp.unavailable = True
+    sync([act()], sp, state)          # recorded, but nothing could be written
+    sp.unavailable = False
+    report = sync([act(submitted=True)], sp, state)
+    assert sp.writes == [] and report.created == 0

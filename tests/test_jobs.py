@@ -73,3 +73,18 @@ def test_remind_test_prints_a_sample_without_touching_anything(tmp_path):
     cfg = load_job_config({**ENV, "STATE_PATH": str(tmp_path / "state.json")})
     result = jobs.remind_job(cfg, now=1_796_000_000, test=True)
     assert result.message.startswith("⏰ Faltan 60 min") and not (tmp_path / "state.json").exists()
+
+
+def test_reminders_still_go_out_when_the_broker_is_unreachable(tmp_path):
+    from moodle_tasks.state import State
+
+    path = tmp_path / "state.json"
+    State(path).path.parent.mkdir(exist_ok=True)
+    with State(path).locked() as data:
+        data["activities"]["assign-1"] = {
+            "uid": "assign-1", "title": "Deber", "course": "REDES (ICCD1) G", "url": None,
+            "deadline": 1_796_000_000 + 3000, "submittable": True, "removed": False}
+    cfg = load_job_config({**ENV, "STATE_PATH": str(path),
+                           "BROKER_URL": "http://127.0.0.1:1/mcp"})
+    result = jobs.remind_job(cfg, now=1_796_000_000)
+    assert result.errors == [] and "no pude verificar la entrega" in result.message
