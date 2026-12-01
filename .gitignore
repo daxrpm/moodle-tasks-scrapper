@@ -1,0 +1,5 @@
+.env
+*.ics
+moodle.json
+__pycache__/
+*.egg-info/
