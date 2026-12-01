@@ -128,15 +128,19 @@ check() { # descripción comando...
   shift
   if "$@"; then printf '  ok    %s\n' "$msg"; else printf '  FALLA %s\n' "$msg"; FAILED=1; fi
 }
-check "el agente no puede leer broker.env" sudo -u "$AGENT_USER" test ! -r "$ETC/broker.env"
+# runuser en vez de sudo -u: no depende del sudo del sistema (en Ubuntu 25.10 es sudo-rs)
+# y se fija la umask del agente, que es la que tendrán los archivos que deje de verdad.
+as_agent() { runuser -u "$AGENT_USER" -- "$@"; }
+as_svc() { runuser -u "$SVC_USER" -- "$@"; }
+check "el agente no puede leer broker.env" as_agent test ! -r "$ETC/broker.env"
 check "el agente no puede modificar el código" \
-  sudo -u "$AGENT_USER" test ! -w "$PREFIX/src/moodle_tasks/broker/approvals.py"
-check "el agente no ve la copia congelada" sudo -u "$AGENT_USER" test ! -r "$STATE/staging"
+  as_agent test ! -w "$PREFIX/src/moodle_tasks/broker/approvals.py"
+check "el agente no ve la copia congelada" as_agent test ! -r "$STATE/staging"
 check "el agente puede dejar archivos en la bandeja de entrada" \
-  sudo -u "$AGENT_USER" touch "$SPOOL/inbox/.probe"
-check "el broker lee lo que deja el agente" sudo -u "$SVC_USER" test -r "$SPOOL/inbox/.probe"
+  as_agent sh -c "umask 0022 && touch '$SPOOL/inbox/.probe'"
+check "el broker lee lo que deja el agente" as_svc test -r "$SPOOL/inbox/.probe"
 rm -f "$SPOOL/inbox/.probe"
-check "el agente puede entrar en la bandeja de salida" sudo -u "$AGENT_USER" test -x "$SPOOL/outbox"
+check "el agente puede entrar en la bandeja de salida" as_agent test -x "$SPOOL/outbox"
 [[ $FAILED == 0 ]] || die "alguna comprobación falló; revisa los permisos antes de usar el broker"
 
 say ""
