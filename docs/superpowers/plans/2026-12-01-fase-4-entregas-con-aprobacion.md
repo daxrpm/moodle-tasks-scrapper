@@ -414,6 +414,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 `tests/test_telegram.py`:
 
 ```python
+import io
 import json
 import urllib.error
 
@@ -481,11 +482,8 @@ def test_errors_never_carry_the_token():
 
 
 def test_http_errors_are_read_as_telegram_errors():
-    class Boom(urllib.error.HTTPError):
-        def read(self):
-            return b'{"ok": false, "description": "Bad Request: chat not found"}'
-
-    rec = Recorder(Boom("u", 400, "bad", {}, None))
+    body = io.BytesIO(b'{"ok": false, "description": "Bad Request: chat not found"}')
+    rec = Recorder(urllib.error.HTTPError("u", 400, "bad", {}, body))
     with pytest.raises(TelegramError, match="chat not found"):
         Bot(TOKEN, rec).send_message(7, "x")
 
