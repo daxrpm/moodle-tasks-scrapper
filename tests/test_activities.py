@@ -1,7 +1,7 @@
 import pytest
 
 from moodle_tasks.activities import (
-    activity_status, assignment_state, fetch_activities, is_open, is_pending, quiz_finished,
+    activity_status, assignment_state, enters_task, fetch_activities, is_open, is_pending, quiz_finished,
 )
 from tests.conftest import DAY, NOW
 
@@ -133,3 +133,19 @@ def test_is_open(site, opens, expected):
     from dataclasses import replace
     with_assign(site)
     assert is_open(replace(only(site), opens=opens), NOW) is expected
+
+
+@pytest.mark.parametrize("over,expected", [
+    ({}, True),
+    ({"opens": NOW + DAY}, False),
+    ({"submitted": True}, False),
+    ({"submitted": None}, True),
+    ({"submittable": False}, True),
+    ({"deadline": NOW - 8 * DAY}, False),
+    ({"deadline": None, "course_end": NOW - 1}, False),
+    ({"deadline": None, "course_end": 0}, True),
+])
+def test_enters_task(site, over, expected):
+    from dataclasses import replace
+    with_assign(site)
+    assert enters_task(replace(only(site), **over), NOW) is expected

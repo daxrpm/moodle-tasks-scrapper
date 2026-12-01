@@ -80,12 +80,23 @@ def is_open(a: Activity, now: int) -> bool:
     return a.opens is None or a.opens <= now
 
 
-def is_pending(a: Activity, now: int) -> bool:
-    if not a.submittable or a.submitted is True:
+def _current(a: Activity, now: int) -> bool:
+    """Not submitted, and recent enough or still inside its course."""
+    if a.submitted is True:
         return False
     if a.deadline is None:
         return a.course_end == 0 or a.course_end > now
     return a.deadline >= now - 7 * DAY
+
+
+def is_pending(a: Activity, now: int) -> bool:
+    return a.submittable and _current(a, now)
+
+
+def enters_task(a: Activity, now: int) -> bool:
+    """Goes into the task list: open, not submitted. Work with no online
+    submission goes in too, but never gets reminders."""
+    return is_open(a, now) and _current(a, now)
 
 
 def _calendar_deadlines(events: list[dict], userid: int) -> dict[tuple[str, int], int]:
