@@ -140,5 +140,7 @@ def run_cli(cmd: str, args: Any, env: Mapping[str, str]) -> int:
     except (ValueError, StateError, ToolFailure, OSError) as e:
         result = JobResult(errors=[f"{type(e).__name__}: {e}"])
     except Exception as e:  # noqa: BLE001 - a job must end in one clean line, never a traceback
-        result = JobResult(errors=[f"Error inesperado ({type(e).__name__}): {e}"])
+        while isinstance(e, BaseExceptionGroup) and e.exceptions:  # report the real cause
+            e = e.exceptions[0]
+        result = JobResult(errors=[f"{type(e).__name__}: {e}"])
     return emit(result, [s for s in secrets if s], sys.stdout, sys.stderr)

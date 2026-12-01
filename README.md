@@ -47,6 +47,16 @@ ignore = []                      # ids de cursos que no se sincronizan
 
 Salida para OpenClaw: sin novedades `NO_REPLY`; con avisos, solo el mensaje; si falla, una línea en stderr y código 1.
 
+## Despliegue en el servidor
+
+`deploy/` instala todo desde un commit fijado, no desde una carpeta modificable:
+
+1. `deploy/install-jobs.sh <repo-o-bundle> <commit>`: comandos `sp-sync` y `remind` para el usuario de OpenClaw (sin sudo).
+2. `sudo deploy/install-broker.sh <repo-o-bundle> <commit>`: usuario `moodle`, servicio endurecido, ACL de las bandejas y comprobaciones de aislamiento. Pide por teclado el token de Moodle y, si se quiere, el del bot de aprobación.
+3. `deploy/openclaw-jobs.sh <id-de-chat> [--enable]`: trabajos de OpenClaw (sin LLM), desactivados hasta `--enable`.
+
+El broker usa el puerto 18765 (el 8765 lo ocupa otro servicio).
+
 ## Tests
 
 ```bash

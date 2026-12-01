@@ -88,3 +88,14 @@ def test_reminders_still_go_out_when_the_broker_is_unreachable(tmp_path):
                            "BROKER_URL": "http://127.0.0.1:1/mcp"})
     result = jobs.remind_job(cfg, now=1_796_000_000)
     assert result.errors == [] and "no pude verificar la entrega" in result.message
+
+
+def test_grouped_errors_are_reported_by_their_real_cause(monkeypatch, capsys):
+    def broken(cfg, now, dry_run=False, log=None):
+        raise ExceptionGroup("unhandled errors in a TaskGroup", [ConnectionError("sin conexión")])
+
+    monkeypatch.setattr(jobs, "sp_sync_job", broken)
+    code = jobs.run_cli("sp-sync", argparse.Namespace(dry_run=False, verbose=False), ENV)
+    captured = capsys.readouterr()
+    assert code == 1 and captured.out == ""
+    assert "ConnectionError: sin conexión" in captured.err and captured.err.count("\n") == 1
