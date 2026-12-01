@@ -42,6 +42,15 @@ class Snapshot:
     courses_read: list[int]
 
 
+def _has_grade(feedback: dict | None) -> bool:
+    """Moodle keeps grade records with -1 for "not graded yet"."""
+    value = ((feedback or {}).get("grade") or {}).get("grade")
+    try:
+        return float(value) >= 0
+    except (TypeError, ValueError):
+        return False
+
+
 def assignment_state(status: dict, offline: bool) -> tuple[bool, str]:
     """(submitted, human status) from ``mod_assign_get_submission_status``."""
     attempt = status.get("lastattempt") or {}
@@ -49,7 +58,7 @@ def assignment_state(status: dict, offline: bool) -> tuple[bool, str]:
     state = submission.get("status", "")
     if state == "reopened":
         return False, "reabierta"
-    if attempt.get("gradingstatus") == "graded" or (status.get("feedback") or {}).get("grade"):
+    if attempt.get("gradingstatus") == "graded" or _has_grade(status.get("feedback")):
         return True, "calificada"
     if state == "submitted" and not offline:
         return True, "enviada"
@@ -140,15 +149,17 @@ def fetch_activities(m: Moodle, now: int) -> Snapshot:
     errors: list[str] = []
     read: list[int] = []
     for course in courses:
-        try:
-            assigns = m.assignments([course["id"]])
-            quizzes = m.quizzes([course["id"]])
-        except MoodleError as e:
-            errors.append(f"{course.get('shortname')}: {e}")
-            continue
-        activities += [_assignment(m, course, a, calendar, errors) for a in assigns]
-        activities += [_quiz(m, course, q, calendar, errors) for q in quizzes]
-        read.append(course["id"])
+        complete = True
+        for fetch, build in ((m.assignments, _assignment), (m.quizzes, _quiz)):
+            try:
+                items = fetch([course["id"]])
+            except MoodleError as e:
+                errors.append(f"{course.get('shortname')}: {e}")
+                complete = False
+                continue
+            activities += [build(m, course, item, calendar, errors) for item in items]
+        if complete:  # only then may an absent activity be treated as removed
+            read.append(course["id"])
     activities.sort(key=lambda a: (a.deadline is None, a.deadline or 0, a.uid))
     return Snapshot(activities, errors, read)
 

@@ -10,12 +10,19 @@ from urllib.parse import unquote, urlsplit
 from ..client import Moodle
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_NAME_BYTES = 200
 
 
 def safe_filename(raw: str) -> str:
     name = PurePosixPath(raw).name
     name = re.sub(r"[^\w .()\-]", "_", name).lstrip(". ")
-    return name[-150:] or "archivo"
+    if len(name.encode()) <= MAX_NAME_BYTES:
+        return name or "archivo"
+    suffix = PurePosixPath(name).suffix
+    if len(suffix.encode()) > 20:
+        suffix = ""
+    room = MAX_NAME_BYTES - len(suffix.encode())
+    return name.removesuffix(suffix).encode()[:room].decode(errors="ignore") + suffix
 
 
 class Outbox:
@@ -27,6 +34,7 @@ class Outbox:
         folder = self.root / secrets.token_hex(8)
         folder.mkdir(mode=0o750, parents=True)
         try:
+            folder.chmod(0o750)  # mkdir's mode is cut down by the service's umask
             partial = folder / ".part"
             size = m.download(url, partial, MAX_FILE_BYTES)
             target = partial.rename(folder / name)

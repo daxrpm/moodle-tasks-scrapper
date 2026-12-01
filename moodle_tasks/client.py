@@ -6,6 +6,7 @@ is needed: a normal student account can obtain a token.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -56,6 +57,8 @@ def _post(url: str, params: list[tuple[str, str]], timeout: int = 60) -> Any:
         raise MoodleError(f"HTTP {e.code} en {url}") from e
     except urllib.error.URLError as e:
         raise MoodleError(f"Sin conexión con {url}: {e.reason}") from e
+    except (OSError, http.client.HTTPException) as e:  # timeouts and cuts mid-read
+        raise MoodleError(f"Sin conexión con {url}: {e}") from e
     try:
         return json.loads(body)
     except json.JSONDecodeError as e:
@@ -180,6 +183,7 @@ class Moodle:
         try:
             with _open(request, timeout=60) as response, destination.open("xb") as out:
                 is_json = "application/json" in response.headers.get("Content-Type", "")
+                expected = response.headers.get("Content-Length", "")
                 while chunk := response.read(65536):
                     if is_json and size == 0:
                         _raise_if_error(chunk)
@@ -187,8 +191,12 @@ class Moodle:
                     if size > max_bytes:
                         raise MoodleError(f"El archivo supera {max_bytes} bytes")
                     out.write(chunk)
+                if expected.isdigit() and size != int(expected):
+                    raise MoodleError("Descarga incompleta")
         except urllib.error.HTTPError as e:
             raise MoodleError(f"HTTP {e.code} al descargar el archivo") from e
         except urllib.error.URLError as e:
             raise MoodleError(f"No se pudo descargar el archivo: {e.reason}") from e
+        except (OSError, http.client.HTTPException) as e:
+            raise MoodleError(f"No se pudo descargar el archivo: {e}") from e
         return size
