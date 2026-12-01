@@ -44,7 +44,7 @@ class JobResult:
 
 def load_job_config(env: Mapping[str, str]) -> JobConfig:
     bearer = env.get("BROKER_BEARER_TOKEN", "").strip()
-    url = (env.get("BROKER_URL") or "http://127.0.0.1:8765/mcp").strip()
+    url = (env.get("BROKER_URL") or "http://127.0.0.1:18765/mcp").strip()
     if len(bearer) < 32:
         raise ValueError("BROKER_BEARER_TOKEN necesita al menos 32 caracteres")
     parts = urlsplit(url)

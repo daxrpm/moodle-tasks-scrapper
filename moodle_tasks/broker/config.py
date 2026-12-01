@@ -28,7 +28,7 @@ def load_config(env: Mapping[str, str]) -> Config:
     url = env.get("MOODLE_URL", "").strip().rstrip("/")
     token = env.get("MOODLE_TOKEN", "").strip()
     bearer = env.get("BROKER_BEARER_TOKEN", "").strip()
-    port = env.get("BROKER_PORT", "8765").strip()
+    port = env.get("BROKER_PORT", "18765").strip()
     if not url.startswith("https://"):
         raise ValueError("MOODLE_URL debe empezar por https://")
     if not token:

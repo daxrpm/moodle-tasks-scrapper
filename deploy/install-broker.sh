@@ -14,7 +14,7 @@ PREFIX="${PREFIX:-/opt/moodle-broker}"
 ETC="${ETC:-/etc/moodle-broker}"
 STATE="${STATE:-/var/lib/moodle-broker}"
 SPOOL="${SPOOL:-/var/spool/moodle-broker}"
-PORT="${BROKER_PORT:-8765}"
+PORT="${BROKER_PORT:-18765}"
 MOODLE_URL="${MOODLE_URL:-https://aulasvirtuales.epn.edu.ec}"
 JOBS_ENV="${JOBS_ENV:-/home/${AGENT_USER}/.config/moodle-tasks/jobs.env}"
 # TEST_MODE=1: solo para probar el script sin root (omite usuarios, permisos y systemd).
@@ -105,6 +105,9 @@ if [[ $TEST_MODE == 1 ]]; then
 fi
 
 say "==> Servicio"
+if ! systemctl is-active --quiet moodle-broker && ss -ltnH "sport = :${PORT}" | grep -q .; then
+  die "el puerto ${PORT} ya lo usa otro servicio; define BROKER_PORT con uno libre"
+fi
 install -m 0644 -o root -g root "$WORK/src/deploy/moodle-broker.service" /etc/systemd/system/moodle-broker.service
 systemctl daemon-reload
 systemctl enable moodle-broker >/dev/null 2>&1

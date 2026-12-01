@@ -5,7 +5,7 @@
 #   deploy/install-jobs.sh <repo-o-bundle> <commit-de-40-caracteres>
 set -euo pipefail
 
-BROKER_PORT="${BROKER_PORT:-8765}"
+BROKER_PORT="${BROKER_PORT:-18765}"
 HOME_DIR="${HOME:?}"
 DEST="${DEST:-$HOME_DIR/moodle-tasks}"
 CONF="${CONF:-$HOME_DIR/.config/moodle-tasks}"

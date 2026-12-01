@@ -38,10 +38,10 @@ def test_long_error_lines_are_cut():
 
 def test_config_defaults_and_validation():
     cfg = load_job_config(ENV)
-    assert cfg.broker_url == "http://127.0.0.1:8765/mcp" and BEARER not in repr(cfg)
+    assert cfg.broker_url == "http://127.0.0.1:18765/mcp" and BEARER not in repr(cfg)
     assert cfg.moodle_host == "aulasvirtuales.epn.edu.ec"
-    for change in ({"BROKER_BEARER_TOKEN": "corto"}, {"BROKER_URL": "http://10.0.0.5:8765/mcp"},
-                   {"BROKER_URL": "https://127.0.0.1:8765/mcp"}):
+    for change in ({"BROKER_BEARER_TOKEN": "corto"}, {"BROKER_URL": "http://10.0.0.5:18765/mcp"},
+                   {"BROKER_URL": "https://127.0.0.1:18765/mcp"}):
         with pytest.raises(ValueError):
             load_job_config({**ENV, **change})
 
