@@ -75,3 +75,30 @@ def test_grades(site):
     site.responses["gradereport_user_get_grade_items"] = {"usergrades": [{"gradeitems": [
         {"itemname": "Deber", "gradeformatted": "9.00", "grademax": 10, "feedback": ""}]}]}
     assert views.grades(site.client(), 1)["items"][0]["grade"] == "9.00"
+
+
+def test_activity_detail_only_asks_about_that_activity(site):
+    site.responses["core_enrol_get_users_courses"] = [
+        {"id": 1, "fullname": "Compu Distribuida", "enddate": 0},
+        {"id": 2, "fullname": "Redes", "enddate": 0}]
+    site.responses["mod_assign_get_assignments"] = {"courses": [
+        {"id": 1, "assignments": [{"id": 11, "cmid": 111, "name": "Otro"},
+                                  {"id": 12, "cmid": 112, "name": "Otro más"}]},
+        {"id": 2, "assignments": [{"id": 10, "cmid": 100, "name": "Deber"}]}]}
+    site.responses["mod_assign_get_submission_status"] = {}
+    detail = views.activity(site.client(), "assign-10", NOW)
+    assert (detail["title"], detail["course"]) == ("Deber", "Redes")
+    asked = {c[1]["assignid"] for c in site.calls if c[0] == "mod_assign_get_submission_status"}
+    assert asked == {"10"}
+    calendar = [c[1] for c in site.calls if c[0] == "core_calendar_get_calendar_events"]
+    assert [v for k, v in calendar[0].items() if k.startswith("events[courseids]")] == ["2"]
+    assert not [c for c, _ in site.calls if c.startswith("mod_quiz")]
+
+
+def test_quiz_detail(site):
+    site.responses["mod_quiz_get_quizzes_by_courses"] = {"quizzes": [
+        {"id": 5, "course": 1, "coursemodule": 50, "name": "Quiz", "timeclose": NOW + DAY}]}
+    site.responses["mod_quiz_get_user_quiz_attempts"] = {"attempts": []}
+    detail = views.activity(site.client(), "quiz-5", NOW)
+    assert (detail["deadline"], detail["submitted"]) == (NOW + DAY, False)
+    assert not [c for c, _ in site.calls if c.startswith("mod_assign")]

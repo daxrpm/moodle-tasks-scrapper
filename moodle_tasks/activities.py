@@ -74,6 +74,12 @@ def quiz_finished(m: Moodle, quiz_id: int) -> bool | None:
     return None
 
 
+def is_open(a: Activity, now: int) -> bool:
+    """False while the opening date is still in the future. What enters the task
+    list is ``is_pending(a, now) and is_open(a, now)``."""
+    return a.opens is None or a.opens <= now
+
+
 def is_pending(a: Activity, now: int) -> bool:
     if not a.submittable or a.submitted is True:
         return False
@@ -138,13 +144,21 @@ def _quiz(m, course, q, calendar, errors) -> Activity:
         submittable=True, submitted=submitted, status=status[submitted])
 
 
+def _current_courses(m: Moodle, now: int) -> list[dict]:
+    return [c for c in m.courses()
+            if not c.get("enddate") or c["enddate"] >= now - ENDED_COURSE_GRACE]
+
+
+def _deadlines(m: Moodle, course_ids: list[int], now: int) -> dict[tuple[str, int], int]:
+    events = m.calendar_events(course_ids, now - 30 * DAY, now + 365 * DAY)
+    return _calendar_deadlines(events, m.userid)
+
+
 def fetch_activities(m: Moodle, now: int) -> Snapshot:
-    courses = [c for c in m.courses()
-               if not c.get("enddate") or c["enddate"] >= now - ENDED_COURSE_GRACE]
+    courses = _current_courses(m, now)
     if not courses:
         return Snapshot([], [], [])
-    events = m.calendar_events([c["id"] for c in courses], now - 30 * DAY, now + 365 * DAY)
-    calendar = _calendar_deadlines(events, m.userid)
+    calendar = _deadlines(m, [c["id"] for c in courses], now)
     activities: list[Activity] = []
     errors: list[str] = []
     read: list[int] = []
@@ -164,13 +178,34 @@ def fetch_activities(m: Moodle, now: int) -> Snapshot:
     return Snapshot(activities, errors, read)
 
 
-def activity_status(m: Moodle, uid: str) -> dict:
+def _parse_uid(uid: str) -> tuple[str, int]:
     kind, _, number = uid.partition("-")
     if kind not in ("assign", "quiz") or not number.isdigit():
         raise ValueError(f"Identificador de actividad no válido: {uid!r}")
+    return kind, int(number)
+
+
+def fetch_activity(m: Moodle, uid: str, now: int) -> Activity | None:
+    """One activity: a single listing locates it, then only its course is queried."""
+    kind, number = _parse_uid(uid)
+    courses = {c["id"]: c for c in _current_courses(m, now)}
+    if not courses:
+        return None
+    listing, build = ((m.assignments, _assignment) if kind == "assign"
+                      else (m.quizzes, _quiz))
+    item = next((i for i in listing(list(courses)) if i["id"] == number), None)
+    if item is None:
+        return None
+    course_id = item["_course"]["id"] if kind == "assign" else item["course"]
+    # A failed status query already shows up as submitted=None.
+    return build(m, courses[course_id], item, _deadlines(m, [course_id], now), [])
+
+
+def activity_status(m: Moodle, uid: str) -> dict:
+    kind, number = _parse_uid(uid)
     if kind == "assign":
-        submitted, status = assignment_state(m.submission_status(int(number)), False)
+        submitted, status = assignment_state(m.submission_status(number), False)
     else:
-        submitted = quiz_finished(m, int(number))
+        submitted = quiz_finished(m, number)
         status = {True: "terminado", False: "sin intento terminado", None: "desconocido"}[submitted]
     return {"uid": uid, "submitted": submitted, "status": status}

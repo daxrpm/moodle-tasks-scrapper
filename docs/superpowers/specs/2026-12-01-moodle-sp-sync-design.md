@@ -66,7 +66,7 @@ Dependencia nueva: el SDK oficial `mcp` (PyPI, 2.3.0 al escribir esto), para ser
 - Solo `assign` y `quiz`.
 - Entra una actividad **no entregada** cuya fecha límite sea posterior a `ahora - 7 días`.
 - Sin fecha límite: entra solo si el curso no ha terminado (`enddate` 0 o futura).
-- Entra aunque todavía no haya abierto; la fecha de apertura va en las notas.
+- Entra **cuando abre**: una actividad con fecha de apertura futura no se crea hasta que llegue (decidido por Dax el 2026-12-01; la sincronización corre cada 30 min, así que aparece en menos de media hora). Sin fecha de apertura entra de inmediato. La fecha de apertura va en las notas. `is_open` en `activities.py` aplica esta regla.
 - Lo ya entregado que nunca estuvo en SP no se crea.
 - Lo que ya está en SP se sigue revisando mientras Moodle lo devuelva y no esté completado. Lo completado se vuelve a revisar solo si su fecha límite es futura.
 
@@ -305,6 +305,18 @@ Cada fase tiene su propio plan y deja algo utilizable.
 La instalación de cada fase puede adelantarse en cuanto su código esté verificado.
 
 ## 12. Por verificar
+
+### Comprobado con la cuenta real (2026-12-01)
+
+- Moodle 3.8.3+; 382 funciones en el servicio móvil; descarga y subida habilitadas.
+- De la lista cerrada solo falta `mod_quiz_get_user_quiz_attempts`; se usa `mod_quiz_get_user_attempts`.
+- Existen `mod_assign_save_submission` y `mod_assign_submit_for_grading` (fase 4).
+- Las 11 herramientas del broker respondieron sin errores: 5 cursos, 45 actividades.
+- Las tareas aún no abiertas no tienen evento de calendario ni salen en la línea de tiempo; su fecha viene de `duedate`.
+- `moodle_activities` tarda unos 18 s.
+- En la línea de tiempo, `instance` es el id del módulo del curso: se empareja por id de evento.
+
+### Pendiente
 
 - Funciones que la EPN habilita en el servicio móvil, incluida la subida de archivos.
 - Función de intentos disponible: `mod_quiz_get_user_quiz_attempts` o `mod_quiz_get_user_attempts`.

@@ -1,7 +1,7 @@
 import pytest
 
 from moodle_tasks.activities import (
-    activity_status, assignment_state, fetch_activities, is_pending, quiz_finished,
+    activity_status, assignment_state, fetch_activities, is_open, is_pending, quiz_finished,
 )
 from tests.conftest import DAY, NOW
 
@@ -124,3 +124,12 @@ def test_is_pending(site, offset, submitted, expected):
     with_assign(site)
     a = replace(only(site), deadline=NOW + offset, submitted=submitted)
     assert is_pending(a, NOW) is expected
+
+
+@pytest.mark.parametrize("opens,expected", [
+    (None, True), (NOW - DAY, True), (NOW, True), (NOW + 1, False), (NOW + 30 * DAY, False),
+])
+def test_is_open(site, opens, expected):
+    from dataclasses import replace
+    with_assign(site)
+    assert is_open(replace(only(site), opens=opens), NOW) is expected

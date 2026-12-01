@@ -60,11 +60,12 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
     events = m.calendar_events(ids, t_from, t_to)
     log(f"Eventos de calendario: {len(events)}")
 
-    # 2. Pending items from the dashboard timeline (absence proves nothing)
-    pending: dict[str, dict] = {}
+    # 2. Pending items from the dashboard timeline (absence proves nothing).
+    #    Matched by event id: here "instance" is the course-module id.
+    pending: dict[int, dict] = {}
     try:
         for ev in m.action_events(t_from):
-            pending[_key(ev)] = ev
+            pending[ev["id"]] = ev
         log(f"Pendientes (línea de tiempo): {len(pending)}")
     except MoodleError as e:
         log(f"Aviso: no se pudo leer la línea de tiempo: {e}")
@@ -99,15 +100,17 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
             description=html_to_text(ev.get("description")),
             raw=ev,
         )
-        p = pending.get(k)
+        p = pending.get(ev["id"])
         if p is not None:
             t.completed = False
             t.status = "vencida" if p.get("overdue") else "pendiente"
         tasks[k] = t
 
     # Timeline items that the calendar call did not return
-    for k, ev in pending.items():
-        if k not in tasks and ev.get("eventtype") not in IGNORED_EVENT_TYPES:
+    seen = {ev["id"] for ev in events}
+    for event_id, ev in pending.items():
+        if event_id not in seen and ev.get("eventtype") not in IGNORED_EVENT_TYPES:
+            k = f"event-{event_id}"
             c = ev.get("course") or {}
             tasks[k] = Task(
                 uid=f"moodle-{k}@{host}", title=ev.get("name", "").strip(),
@@ -115,7 +118,7 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
                 kind=ev.get("modulename") or "event", due=int(ev["timesort"]),
                 url=ev.get("url", ""), description=html_to_text(ev.get("description")),
                 completed=False, status="vencida" if ev.get("overdue") else "pendiente",
-                raw=ev)
+                raw={**ev, "instance": None})  # not an activity id: never query it
 
     for t in tasks.values():
         instance = t.raw.get("instance")

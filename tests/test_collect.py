@@ -37,3 +37,18 @@ def test_vtodo_does_not_schedule_at_the_opening_date():
     task = Task(uid="u@h", title="T", course="C", course_short="C", kind="assign",
                 due=SOON, url="https://moodle.example.edu", start=SOON - 3600)
     assert "DTSTART" not in to_ics([task], "todo")
+
+
+def test_timeline_and_calendar_are_matched_by_event_id(site):
+    # Moodle's timeline reports the course-module id in "instance".
+    site.responses["mod_quiz_get_user_quiz_attempts"] = {"attempts": []}
+    tasks = run(site, [event("quiz", 450753, "close", 1)],
+                pending=[{**event("quiz", 15581874, "close", 1), "timesort": SOON}])
+    assert [(t.uid.split("@")[0], t.completed) for t in tasks] == [
+        ("moodle-quiz-450753-close", False)]
+
+
+def test_timeline_only_items_are_not_looked_up_by_course_module_id(site):
+    tasks = run(site, [], pending=[{**event("quiz", 15581874, "close", 9), "timesort": SOON}])
+    assert [(t.uid.split("@")[0], t.completed) for t in tasks] == [("moodle-event-9", False)]
+    assert not [c for c, _ in site.calls if c.startswith("mod_quiz")]

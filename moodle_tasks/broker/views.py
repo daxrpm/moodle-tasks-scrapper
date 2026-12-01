@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from ..activities import DAY, fetch_activities, is_pending
+from ..activities import DAY, fetch_activities, fetch_activity, is_pending
 from ..client import Moodle
 from ..text import clip, html_to_text
 
@@ -35,7 +35,7 @@ def pending(m: Moodle, now: int) -> dict:
 
 
 def activity(m: Moodle, uid: str, now: int) -> dict:
-    found = next((a for a in fetch_activities(m, now).activities if a.uid == uid), None)
+    found = fetch_activity(m, uid, now)
     if found is None:
         raise ValueError(f"No existe la actividad {uid!r} en los cursos vigentes")
     detail = asdict(found)
