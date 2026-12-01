@@ -60,11 +60,23 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--caldav", action="store_true",
                    help="sube a CalDAV (CALDAV_URL, CALDAV_USERNAME, CALDAV_PASSWORD)")
 
+    p = sub.add_parser("sp-sync", help="lleva las actividades de Moodle a Super Productivity")
+    p.add_argument("--dry-run", action="store_true", help="muestra qué haría, sin escribir")
+    p.add_argument("--verbose", action="store_true")
+    p = sub.add_parser("remind", help="avisos 60 y 10 minutos antes del cierre")
+    p.add_argument("--test", action="store_true", help="imprime un mensaje de ejemplo")
+    p.add_argument("--verbose", action="store_true")
+    sub.add_parser("courses", help="lista id y nombre de tus cursos (para courses.toml)")
+
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not any(a in ("token", "sync", "-h", "--help") for a in argv):
+    if not any(a in ("token", "sync", "sp-sync", "remind", "courses", "-h", "--help")
+               for a in argv):
         argv.append("sync")
     args = ap.parse_args(argv)
     cmd = args.cmd
+    if cmd in ("sp-sync", "remind", "courses"):
+        from .jobs import run_cli
+        sys.exit(run_cli(cmd, args, os.environ))
 
     try:
         if cmd == "token":
