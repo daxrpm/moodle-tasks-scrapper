@@ -99,3 +99,23 @@ def test_grouped_errors_are_reported_by_their_real_cause(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert code == 1 and captured.out == ""
     assert "ConnectionError: sin conexión" in captured.err and captured.err.count("\n") == 1
+
+
+def test_remind_does_not_even_connect_when_nothing_is_due(tmp_path, monkeypatch):
+    from moodle_tasks.state import State
+
+    opened = []
+
+    def never(*args, **kwargs):
+        opened.append(args)
+        raise AssertionError("no debería abrir el broker")
+
+    monkeypatch.setattr(jobs, "broker_session", never)
+    path = tmp_path / "state.json"
+    with State(path).locked() as data:
+        data["activities"]["assign-1"] = {
+            "uid": "assign-1", "title": "Lejos", "course": "X", "url": None,
+            "deadline": 1_796_000_000 + 86400, "submittable": True, "removed": False}
+    cfg = load_job_config({**ENV, "STATE_PATH": str(path)})
+    assert jobs.remind_job(cfg, now=1_796_000_000) == JobResult()
+    assert opened == []

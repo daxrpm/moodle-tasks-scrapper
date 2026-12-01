@@ -75,6 +75,20 @@ def _submitted(broker: Any, uid: str) -> bool | None:
         return None
 
 
+def due_now(state: State, now: int) -> bool:
+    """Cheap check from the local state alone: is any notice due this minute?"""
+    for rec in state.snapshot()["activities"].values():
+        deadline = rec.get("deadline")
+        if rec.get("removed") or not rec.get("submittable") or deadline is None:
+            continue
+        threshold = _threshold(deadline - now)
+        done = rec.get("reminders", {})
+        if threshold is not None and not (
+                done.get("deadline") == deadline and threshold in done.get("done", [])):
+            return True
+    return False
+
+
 def run_reminders(*, broker: Any, state: State, now: int, tz: ZoneInfo,
                   host: str | None, budget: float = 40.0) -> str | None:
     """``budget``: seconds spent verifying; the rest are announced as unverified."""

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from .courses_cfg import load_courses
 from .mcp_client import ToolFailure, broker_session, sp_session
-from .remind import run_reminders, sample_message
+from .remind import due_now, run_reminders, sample_message
 from .sp import DryRunSP, SuperProductivity
 from .state import AlreadyRunning, MemoryState, State, StateError
 from .sync import run_sync
@@ -105,6 +105,8 @@ def remind_job(cfg: JobConfig, now: int, test: bool = False) -> JobResult:
     if test:
         return JobResult(sample_message(now, tz))
     state = State(cfg.state_path)
+    if not due_now(state, now):  # the common case: no connection needed
+        return JobResult()
     try:
         with broker_session(cfg.broker_url, cfg.bearer, timeout=15) as broker:
             return JobResult(run_reminders(broker=broker, state=state, now=now, tz=tz,
