@@ -4,3 +4,5 @@ moodle.json
 __pycache__/
 *.egg-info/
 .venv/
+outbox/
+dist/
