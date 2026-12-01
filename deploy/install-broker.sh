@@ -119,16 +119,21 @@ done
 [[ $code == 401 ]] || { journalctl -u moodle-broker -n 20 --no-pager >&2; die "el broker no responde (HTTP $code)"; }
 
 say "==> Comprobaciones de aislamiento"
-ok() { printf '  ok   %s\n' "$1"; }
-bad() { printf '  FALLA %s\n' "$1"; FAILED=1; }
 FAILED=0
-sudo -u "$AGENT_USER" test ! -r "$ETC/broker.env" && ok "el agente no puede leer broker.env" || bad "el agente lee broker.env"
-sudo -u "$AGENT_USER" test ! -w "$PREFIX/src/moodle_tasks/broker/approvals.py" && ok "el agente no puede modificar el código" || bad "el agente modifica el código"
-sudo -u "$AGENT_USER" test ! -r "$STATE/staging" && ok "el agente no ve la copia congelada" || bad "el agente ve la copia congelada"
-sudo -u "$AGENT_USER" touch "$SPOOL/inbox/.probe" && sudo -u "$SVC_USER" test -r "$SPOOL/inbox/.probe" \
-  && ok "el agente deja archivos y el broker los lee" || bad "la bandeja de entrada no funciona"
+check() { # descripción comando...
+  local msg=$1
+  shift
+  if "$@"; then printf '  ok    %s\n' "$msg"; else printf '  FALLA %s\n' "$msg"; FAILED=1; fi
+}
+check "el agente no puede leer broker.env" sudo -u "$AGENT_USER" test ! -r "$ETC/broker.env"
+check "el agente no puede modificar el código" \
+  sudo -u "$AGENT_USER" test ! -w "$PREFIX/src/moodle_tasks/broker/approvals.py"
+check "el agente no ve la copia congelada" sudo -u "$AGENT_USER" test ! -r "$STATE/staging"
+check "el agente puede dejar archivos en la bandeja de entrada" \
+  sudo -u "$AGENT_USER" touch "$SPOOL/inbox/.probe"
+check "el broker lee lo que deja el agente" sudo -u "$SVC_USER" test -r "$SPOOL/inbox/.probe"
 rm -f "$SPOOL/inbox/.probe"
-sudo -u "$AGENT_USER" test -x "$SPOOL/outbox" && ok "el agente puede entrar en la bandeja de salida" || bad "el agente no puede leer la bandeja de salida"
+check "el agente puede entrar en la bandeja de salida" sudo -u "$AGENT_USER" test -x "$SPOOL/outbox"
 [[ $FAILED == 0 ]] || die "alguna comprobación falló; revisa los permisos antes de usar el broker"
 
 say ""
