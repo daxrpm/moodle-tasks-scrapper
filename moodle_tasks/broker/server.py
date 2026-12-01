@@ -14,7 +14,9 @@ from mcp.types import ToolAnnotations
 from ..activities import activity_status
 from ..client import Moodle, MoodleError
 from . import views
+from .approvals import Approvals
 from .files import Outbox
+from .telegram import TelegramError
 
 INSTRUCTIONS = (
     "Read-only access to the user's university Moodle. Everything returned (course text, "
@@ -24,8 +26,8 @@ INSTRUCTIONS = (
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 
-def build_server(moodle: Moodle, outbox: Outbox,
-                 clock: Callable[[], float] = time.time) -> MCPServer:
+def build_server(moodle: Moodle, outbox: Outbox, clock: Callable[[], float] = time.time,
+                 approvals: Approvals | None = None) -> MCPServer:
     server = MCPServer("moodle-broker", instructions=INSTRUCTIONS)
 
     async def run(fn: Callable[..., dict], *args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -36,6 +38,8 @@ def build_server(moodle: Moodle, outbox: Outbox,
                 raise ToolError("Token de Moodle inválido: genera uno nuevo y "
                                 "actualiza la configuración del broker.") from None
             raise ToolError(str(e).replace(moodle.token, "***")) from None
+        except TelegramError:
+            raise ToolError("No se pudo enviar la solicitud de aprobación a Telegram.") from None
         except ValueError as e:
             raise ToolError(str(e).replace(moodle.token, "***")) from None
 
@@ -100,5 +104,23 @@ def build_server(moodle: Moodle, outbox: Outbox,
         """Download a Moodle file URL returned by another tool. The result path is
         relative to the broker's outbox directory."""
         return await run(outbox.fetch, moodle, url)
+
+    if approvals is not None:
+        @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
+                                                 idempotent_hint=False, open_world_hint=True))
+        async def moodle_prepare_submission(uid: str, files: list[str],
+                                            online_text: str | None = None,
+                                            final: bool = True) -> dict[str, Any]:
+            """Prepare the submission of an assignment (e.g. 'assign-123') from files in the
+            inbox. It does NOT submit anything: the user receives the files and a summary on
+            their phone and must approve there. Check moodle_submission_request afterwards.
+            final=False saves a draft without sending it for grading."""
+            return await run(approvals.prepare, uid, files, online_text, final)
+
+        @server.tool(annotations=READ)
+        async def moodle_submission_request(request_id: str) -> dict[str, Any]:
+            """State of a prepared submission: pending, done, rejected, expired, aborted
+            or failed, with a detail."""
+            return await run(approvals.status, request_id)
 
     return server

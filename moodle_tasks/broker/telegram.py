@@ -57,7 +57,10 @@ class Bot:
         try:
             raw = self._request(url, body, headers)
         except urllib.error.HTTPError as e:
-            raw = e.read()  # Telegram explains 4xx errors in JSON
+            try:
+                raw = e.read()  # Telegram explains 4xx errors in JSON
+            finally:
+                e.close()
         except Exception as e:  # noqa: BLE001 - its text may contain the URL, and the token
             raise TelegramError(f"{method}: {type(e).__name__}") from None
         try:

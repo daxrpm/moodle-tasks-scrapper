@@ -606,7 +606,10 @@ class Bot:
         try:
             raw = self._request(url, body, headers)
         except urllib.error.HTTPError as e:
-            raw = e.read()  # Telegram explains 4xx errors in JSON
+            try:
+                raw = e.read()  # Telegram explains 4xx errors in JSON
+            finally:
+                e.close()
         except Exception as e:  # noqa: BLE001 - its text may contain the URL, and the token
             raise TelegramError(f"{method}: {type(e).__name__}") from None
         try:
@@ -1486,7 +1489,7 @@ def test_prepare_errors_are_clear_and_leak_nothing(site, monkeypatch, tmp_path):
                      {"uid": "quiz-5", "files": ["informe.pdf"]})
     assert result.is_error and "cuestionarios" in result.content[0].text
     _, result = call(server, "moodle_prepare_submission",
-                     {"uid": "assign-10", "files": ["../etc/passwd"]})
+                     {"uid": "assign-10", "files": ["../informe.pdf"]})
     assert result.is_error and "no válido" in result.content[0].text
 
 
