@@ -10,9 +10,18 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 USER_AGENT = "MoodleMobile"  # some sites only allow the mobile service to the app UA
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a redirect could carry the token somewhere else
+
+
+_open = urllib.request.build_opener(_NoRedirect).open
 
 
 class MoodleError(RuntimeError):
@@ -45,10 +54,21 @@ def _post(url: str, params: list[tuple[str, str]], timeout: int = 60) -> Any:
             body = resp.read().decode("utf-8")
     except urllib.error.HTTPError as e:
         raise MoodleError(f"HTTP {e.code} en {url}") from e
+    except urllib.error.URLError as e:
+        raise MoodleError(f"Sin conexión con {url}: {e.reason}") from e
     try:
         return json.loads(body)
     except json.JSONDecodeError as e:
         raise MoodleError(f"Respuesta no JSON de {url}: {body[:200]}") from e
+
+
+def _raise_if_error(chunk: bytes) -> None:
+    try:
+        body = json.loads(chunk)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return  # a real JSON-typed file larger than one chunk
+    if isinstance(body, dict) and "errorcode" in body:
+        raise MoodleError(body.get("error", "error"), body["errorcode"])
 
 
 class Moodle:
@@ -130,3 +150,45 @@ class Moodle:
     def quizzes(self, course_ids: list[int]) -> list[dict]:
         return self.call("mod_quiz_get_quizzes_by_courses",
                          courseids=course_ids).get("quizzes", [])
+
+    # ---- files ----------------------------------------------------------
+    def _file_url(self, url: str) -> str:
+        base, parts = urllib.parse.urlsplit(self.base_url), urllib.parse.urlsplit(url)
+        if (parts.scheme, parts.netloc.lower()) != (base.scheme, base.netloc.lower()):
+            raise MoodleError("La URL no pertenece al Moodle configurado")
+        root = base.path.rstrip("/")
+        for prefix in (f"{root}/webservice/pluginfile.php/", f"{root}/pluginfile.php/"):
+            if parts.path.startswith(prefix):
+                rest = parts.path[len(prefix):]
+                break
+        else:
+            raise MoodleError("La URL no es un archivo de Moodle")
+        decoded = urllib.parse.unquote(rest)
+        if "\\" in decoded or any(p in ("", ".", "..") for p in decoded.split("/")):
+            raise MoodleError("Ruta de archivo no válida")
+        query = urllib.parse.urlencode([
+            (k, v) for k, v in urllib.parse.parse_qsl(parts.query)
+            if k.lower() not in ("token", "wstoken")])
+        return urllib.parse.urlunsplit(
+            (base.scheme, base.netloc, f"{root}/webservice/pluginfile.php/{rest}", query, ""))
+
+    def download(self, url: str, destination: Path, max_bytes: int) -> int:
+        request = urllib.request.Request(
+            self._file_url(url), data=urllib.parse.urlencode({"token": self.token}).encode(),
+            headers={"User-Agent": USER_AGENT})
+        size = 0
+        try:
+            with _open(request, timeout=60) as response, destination.open("xb") as out:
+                is_json = "application/json" in response.headers.get("Content-Type", "")
+                while chunk := response.read(65536):
+                    if is_json and size == 0:
+                        _raise_if_error(chunk)
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise MoodleError(f"El archivo supera {max_bytes} bytes")
+                    out.write(chunk)
+        except urllib.error.HTTPError as e:
+            raise MoodleError(f"HTTP {e.code} al descargar el archivo") from e
+        except urllib.error.URLError as e:
+            raise MoodleError(f"No se pudo descargar el archivo: {e.reason}") from e
+        return size
