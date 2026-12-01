@@ -1,15 +1,16 @@
 """Turn Moodle data into a flat list of tasks."""
 from __future__ import annotations
 
-import html
-import re
 import time
 from dataclasses import asdict, dataclass, field
 from urllib.parse import urlparse
 
+from .activities import assignment_state, quiz_finished
 from .client import Moodle, MoodleError
+from .text import html_to_text
 
 DAY = 86400
+IGNORED_EVENT_TYPES = {"open", "gradingdue"}
 
 
 @dataclass
@@ -31,15 +32,6 @@ class Task:
         d = asdict(self)
         d.pop("raw")
         return d
-
-
-def html_to_text(s: str | None) -> str:
-    if not s:
-        return ""
-    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</div>", "\n", s)
-    s = re.sub(r"<[^>]+>", "", s)
-    s = html.unescape(s)
-    return re.sub(r"\n{3,}", "\n\n", s).strip()
 
 
 def _key(ev: dict) -> str:
@@ -68,16 +60,14 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
     events = m.calendar_events(ids, t_from, t_to)
     log(f"Eventos de calendario: {len(events)}")
 
-    # 2. Pending items from the dashboard timeline -> lets us mark the rest as done
+    # 2. Pending items from the dashboard timeline (absence proves nothing)
     pending: dict[str, dict] = {}
     try:
         for ev in m.action_events(t_from):
             pending[_key(ev)] = ev
         log(f"Pendientes (línea de tiempo): {len(pending)}")
-        have_timeline = True
     except MoodleError as e:
         log(f"Aviso: no se pudo leer la línea de tiempo: {e}")
-        have_timeline = False
 
     # 3. Assignments, for real submission state and better descriptions
     assigns: dict[int, dict] = {}
@@ -90,7 +80,7 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
     tasks: dict[str, Task] = {}
     for ev in events:
         k = _key(ev)
-        if k in tasks:
+        if k in tasks or ev.get("eventtype") in IGNORED_EVENT_TYPES:
             continue
         course = by_id.get(ev.get("courseid")) or {}
         mod = ev.get("modulename") or ""
@@ -109,18 +99,15 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
             description=html_to_text(ev.get("description")),
             raw=ev,
         )
-        if mod and have_timeline and t.due >= t_from:
-            p = pending.get(k)
-            t.completed = p is None
-            if p is not None:
-                t.status = "vencida" if p.get("overdue") else "pendiente"
-            else:
-                t.status = "completada"
+        p = pending.get(k)
+        if p is not None:
+            t.completed = False
+            t.status = "vencida" if p.get("overdue") else "pendiente"
         tasks[k] = t
 
     # Timeline items that the calendar call did not return
     for k, ev in pending.items():
-        if k not in tasks:
+        if k not in tasks and ev.get("eventtype") not in IGNORED_EVENT_TYPES:
             c = ev.get("course") or {}
             tasks[k] = Task(
                 uid=f"moodle-{k}@{host}", title=ev.get("name", "").strip(),
@@ -130,34 +117,34 @@ def collect(m: Moodle, days_back: int = 30, days_ahead: int = 180,
                 completed=False, status="vencida" if ev.get("overdue") else "pendiente",
                 raw=ev)
 
-    # Enrich assignments
     for t in tasks.values():
-        ev = t.raw
-        if t.kind != "assign":
+        instance = t.raw.get("instance")
+        if t.kind == "quiz" and check_submissions and instance:
+            try:
+                done = quiz_finished(m, instance)
+            except MoodleError as e:
+                log(f"Aviso: no se pudo leer el cuestionario {instance}: {e}")
+                continue
+            if done is not None:
+                t.completed, t.status = done, "completada" if done else "pendiente"
             continue
-        a = next((a for a in assigns.values() if a["id"] == ev.get("instance")), None)
+        a = assigns.get(instance) if t.kind == "assign" else None
         if not a:
             continue
         if a.get("intro") and len(html_to_text(a["intro"])) > len(t.description):
             t.description = html_to_text(a["intro"])
         if a.get("allowsubmissionsfromdate"):
             t.start = int(a["allowsubmissionsfromdate"])
-        if check_submissions:
-            try:
-                st = m.submission_status(a["id"])
-            except MoodleError:
-                continue
-            la = st.get("lastattempt") or {}
-            sub = la.get("submission") or la.get("teamsubmission") or {}
-            graded = (st.get("feedback") or {}).get("grade") is not None
-            s = sub.get("status", "")
-            if s == "submitted" or graded:
-                t.completed, t.status = True, "calificada" if graded else "enviada"
-            elif s:
-                t.completed = False
-                t.status = {"new": "sin entregar", "draft": "borrador",
-                            "reopened": "reabierta"}.get(s, s)
-                if t.due < now:
-                    t.status += " (vencida)"
+        if not check_submissions:
+            continue
+        try:
+            st = m.submission_status(a["id"])
+        except MoodleError as e:
+            log(f"Aviso: no se pudo leer la entrega {a['id']}: {e}")
+            continue
+        t.completed, t.status = assignment_state(st, bool(a.get("nosubmissions")))
+        t.due = (st.get("lastattempt") or {}).get("extensionduedate") or t.due
+        if not t.completed and t.due < now:
+            t.status += " (vencida)"
 
     return sorted(tasks.values(), key=lambda t: t.due)

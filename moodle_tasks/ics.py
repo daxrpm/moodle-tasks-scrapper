@@ -45,8 +45,6 @@ def component(t: Task, kind: str = "VTODO", stamp: int | None = None) -> list[st
              f"URL:{t.url}", f"CATEGORIES:{_esc(t.course_short or 'Moodle')}"]
     if kind == "VTODO":
         lines.append(f"DUE:{_dt(t.due)}")
-        if t.start and t.start < t.due:
-            lines.append(f"DTSTART:{_dt(t.start)}")
         if t.completed:
             lines += ["STATUS:COMPLETED", "PERCENT-COMPLETE:100", f"COMPLETED:{_dt(stamp)}"]
         else:
