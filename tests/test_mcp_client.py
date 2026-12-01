@@ -108,3 +108,21 @@ def test_broker_session_over_http_needs_the_right_bearer(site, tmp_path):
             await task
 
     asyncio.run(serve())
+
+
+def test_startup_failure_reports_the_child_process_message():
+    import tempfile
+
+    log = tempfile.TemporaryFile("w+")
+
+    class Dies:
+        async def __aenter__(self):
+            log.write("Configuration is invalid.\n  - X: Required\n")
+            raise ConnectionError("cerrado")
+
+        async def __aexit__(self, *args):
+            return False
+
+    with pytest.raises(ToolFailure, match="Configuration is invalid"):
+        with McpSession(Dies, stderr=log):
+            pass

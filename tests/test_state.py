@@ -75,3 +75,16 @@ def test_memory_state_has_the_same_shape():
     assert state.snapshot()["activities"] == {"a": {"x": 1}}
     with state.run_lock():
         pass
+
+
+def test_reading_without_changing_anything_writes_nothing(tmp_path):
+    state = State(tmp_path / "state.json")
+    with state.locked():
+        pass
+    assert not state.path.exists()
+    with state.locked() as data:
+        data["projects"]["1"] = {"id": "p"}
+    stamp = state.path.stat().st_mtime_ns
+    with state.locked():
+        pass
+    assert state.path.stat().st_mtime_ns == stamp

@@ -8,14 +8,16 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import tempfile
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any
+from typing import IO, Any
 
 import httpx2
 from mcp import Client, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 
@@ -45,9 +47,10 @@ def parse_result(tool: str, result: CallToolResult) -> Any:
 
 
 class McpSession:
-    def __init__(self, opener: Opener, timeout: float = 90.0):
+    def __init__(self, opener: Opener, timeout: float = 90.0, stderr: IO[str] | None = None):
         self._opener = opener
         self._timeout = timeout
+        self._stderr = stderr  # a child process's messages, for startup errors
         self._loop = asyncio.new_event_loop()
         self._ready: Future[None] = Future()
         self._stop: asyncio.Event | None = None
@@ -56,13 +59,35 @@ class McpSession:
 
     def __enter__(self) -> McpSession:
         self._thread.start()
-        self._ready.result(self._timeout)  # startup failures are raised here
+        try:
+            self._ready.result(self._timeout)  # startup failures are raised here
+        except BaseException as e:
+            self._thread.join(5)
+            detail = self._child_message()
+            self._close_stderr()
+            if detail:
+                raise ToolFailure("mcp", "STARTUP", detail) from e
+            raise
         return self
+
+    def _close_stderr(self) -> None:
+        if self._stderr is not None:
+            self._stderr.close()
+            self._stderr = None
+
+    def _child_message(self) -> str:
+        if self._stderr is None:
+            return ""
+        self._stderr.flush()
+        self._stderr.seek(0)
+        lines = [ln.strip() for ln in self._stderr.read().splitlines() if ln.strip()]
+        return lines[0][:200] if lines else ""
 
     def __exit__(self, *exc: object) -> None:
         if self._stop is not None:
             self._loop.call_soon_threadsafe(self._stop.set)
         self._thread.join(15)
+        self._close_stderr()
 
     def _run(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -113,4 +138,6 @@ def sp_session(dist_main: str, env_file: str, timeout: float = 120.0,
         command=node, args=[dist_main],
         env={"PATH": os.environ.get("PATH", ""), "SP_ENV_FILE": env_file,
              "SP_LOG_LEVEL": "silent"})
-    return McpSession(lambda: Client(params, read_timeout_seconds=timeout), timeout)
+    errlog = tempfile.TemporaryFile(mode="w+")  # keeps the child's messages out of our stderr
+    return McpSession(lambda: Client(stdio_client(params, errlog=errlog),
+                                     read_timeout_seconds=timeout), timeout, errlog)

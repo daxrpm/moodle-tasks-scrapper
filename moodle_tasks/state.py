@@ -67,11 +67,14 @@ class State:
 
     @contextmanager
     def locked(self) -> Iterator[dict]:
-        """Exclusive access; changes are saved when the block ends without error."""
+        """Exclusive access; changes are saved when the block ends without error.
+        Nothing is written when nothing changed (reminders poll every minute)."""
         with self._flock(".lock", blocking=True):
             data = self._read()
+            before = json.dumps(data, sort_keys=True)
             yield data
-            self._write(data)
+            if json.dumps(data, sort_keys=True) != before:
+                self._write(data)
 
     @contextmanager
     def run_lock(self) -> Iterator[None]:
